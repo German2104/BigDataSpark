@@ -1,0 +1,81 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: bigdata-postgres
+    environment:
+      POSTGRES_DB: pet_shop
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "55432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d
+      - ./исходные данные:/data/csv:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pet_shop"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: bigdata-clickhouse
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./clickhouse/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  spark-master:
+    image: apache/spark:3.5.5
+    container_name: bigdata-spark-master
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.master.Master
+      - --host
+      - spark-master
+      - --port
+      - "7077"
+      - --webui-port
+      - "8080"
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+    volumes:
+      - ./:/opt/project
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
+  spark-worker:
+    image: apache/spark:3.5.5
+    container_name: bigdata-spark-worker
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.worker.Worker
+      - --webui-port
+      - "8081"
+      - --cores
+      - "2"
+      - --memory
+      - 2G
+      - spark://spark-master:7077
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./:/opt/project
+    depends_on:
+      - spark-master
+
+volumes:
+  postgres_data:
+  clickhouse_data:

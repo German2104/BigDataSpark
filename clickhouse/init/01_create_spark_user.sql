@@ -1,0 +1,2 @@
+CREATE USER IF NOT EXISTS spark IDENTIFIED WITH no_password HOST ANY;
+GRANT ALL ON reports.* TO spark;
